@@ -4,6 +4,7 @@ package client
 import (
 	"context"
 	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
 	"fmt"
 	"io"
@@ -47,6 +48,10 @@ type Client struct {
 	// MaxStreamSize limits bodies read through Stream and StreamJSON; zero
 	// means 512 MiB.
 	MaxStreamSize int64
+	// DebianKeyrings maps a Debian archive root to the OpenPGP keyring,
+	// armored or binary, its Release files must be signed with. See
+	// WithDebianKeyring.
+	DebianKeyrings map[string][]byte
 }
 
 // DefaultClient returns a client with sensible defaults.
@@ -141,6 +146,30 @@ func (c *Client) StreamJSON(ctx context.Context, url string, fn func(*json.Decod
 		return err
 	}
 	if _, err := dec.Token(); err != io.EOF {
+		if err != nil {
+			return err
+		}
+		return errors.New("unexpected data after JSON document")
+	}
+	return nil
+}
+
+// StreamJSONText is StreamJSON with a jsontext.Decoder, which can skip a
+// value without allocating for its contents. The decoder uses the v1
+// options of encoding/json. fn must consume the complete JSON document;
+// trailing data and body read errors are rejected.
+func (c *Client) StreamJSONText(ctx context.Context, url string, fn func(*jsontext.Decoder) error) error {
+	resp, _, err := c.open(ctx, http.MethodGet, url, nil, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	limit := c.maxStreamSize()
+	dec := jsontext.NewDecoder(&limitedReader{r: resp.Body, remaining: limit, limit: limit, url: url}, json.DefaultOptionsV1())
+	if err := fn(dec); err != nil {
+		return err
+	}
+	if _, err := dec.ReadToken(); err != io.EOF {
 		if err != nil {
 			return err
 		}
@@ -399,6 +428,24 @@ func WithMaxResponseSize(n int64) Option {
 func WithMaxStreamSize(n int64) Option {
 	return func(c *Client) {
 		c.MaxStreamSize = n
+	}
+}
+
+// WithDebianKeyring makes the deb registry for archiveURL, the archive
+// root such as https://deb.debian.org/debian, check its Release files
+// against keyring, a binary OpenPGP keyring or one or more armored
+// blocks. InRelease must then carry a valid signature by one of its keys,
+// a Release without InRelease a valid Release.gpg, and a suite without
+// either, or a Release whose Valid-Until has passed, is refused.
+// Archives without a keyring are read without checking signatures.
+func WithDebianKeyring(archiveURL string, keyring []byte) Option {
+	return func(c *Client) {
+		keyrings := make(map[string][]byte, len(c.DebianKeyrings)+1)
+		for k, v := range c.DebianKeyrings {
+			keyrings[k] = v
+		}
+		keyrings[archiveURL] = keyring
+		c.DebianKeyrings = keyrings
 	}
 }
 
