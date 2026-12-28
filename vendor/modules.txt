@@ -79,7 +79,7 @@ github.com/git-pkgs/pom
 # github.com/git-pkgs/purl v0.3.0
 ## explicit; go 1.26.0
 github.com/git-pkgs/purl
-# github.com/git-pkgs/registries v0.16.0
+# github.com/git-pkgs/registries v0.17.0
 ## explicit; go 1.27
 github.com/git-pkgs/registries
 github.com/git-pkgs/registries/all
@@ -88,6 +88,7 @@ github.com/git-pkgs/registries/internal/alpm
 github.com/git-pkgs/registries/internal/apk
 github.com/git-pkgs/registries/internal/apm
 github.com/git-pkgs/registries/internal/cargo
+github.com/git-pkgs/registries/internal/chef
 github.com/git-pkgs/registries/internal/clojars
 github.com/git-pkgs/registries/internal/cocoapods
 github.com/git-pkgs/registries/internal/conda
@@ -111,6 +112,7 @@ github.com/git-pkgs/registries/internal/maven
 github.com/git-pkgs/registries/internal/nimble
 github.com/git-pkgs/registries/internal/npm
 github.com/git-pkgs/registries/internal/nuget
+github.com/git-pkgs/registries/internal/oci
 github.com/git-pkgs/registries/internal/packagist
 github.com/git-pkgs/registries/internal/pub
 github.com/git-pkgs/registries/internal/pypi
@@ -121,8 +123,9 @@ github.com/git-pkgs/registries/internal/terraform
 github.com/git-pkgs/registries/internal/urlparser
 github.com/git-pkgs/registries/internal/vscodeextension
 github.com/git-pkgs/registries/internal/xzlimit
+github.com/git-pkgs/registries/repoindex
 github.com/git-pkgs/registries/safehttp
-# github.com/git-pkgs/spdx v0.3.6
+# github.com/git-pkgs/spdx v0.3.7
 ## explicit; go 1.26
 github.com/git-pkgs/spdx
 # github.com/git-pkgs/vers v0.7.2
