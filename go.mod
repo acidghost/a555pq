@@ -4,7 +4,7 @@ go 1.27
 
 require (
 	github.com/Masterminds/semver v1.5.0
-	github.com/git-pkgs/registries v0.16.0
+	github.com/git-pkgs/registries v0.17.0
 	github.com/google/go-containerregistry v0.22.1
 	github.com/spf13/cobra v1.10.2
 )
@@ -16,7 +16,7 @@ require (
 	github.com/docker/docker-credential-helpers v0.9.6 // indirect
 	github.com/git-pkgs/pom v0.1.9 // indirect
 	github.com/git-pkgs/purl v0.3.0 // indirect
-	github.com/git-pkgs/spdx v0.3.6 // indirect
+	github.com/git-pkgs/spdx v0.3.7 // indirect
 	github.com/git-pkgs/vers v0.7.2 // indirect
 	github.com/github/go-spdx/v2 v2.8.0 // indirect
 	github.com/inconshreveable/mousetrap v1.1.0 // indirect

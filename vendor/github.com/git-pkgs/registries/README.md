@@ -203,9 +203,11 @@ import _ "github.com/git-pkgs/registries/all"
 | Alpine | `apk` | URL required |
 | Debian | `deb` | URL required |
 | RPM | `rpm` | URL required |
+| OCI | `oci` | URL required |
 | GitHub Actions | `githubactions` | https://api.github.com |
 | VS Code extension | `vscode-extension` | https://open-vsx.org |
 | APM | None | URL required |
+| Chef Supermarket | None | https://supermarket.chef.io |
 
 The Arch Linux URL is one pacman sync database, such as `https://geo.mirror.pkgbuild.com/core/os/x86_64/core.db`, which names the repository and architecture; the client doesn't pick either from a mirror root. It reads the database's tar compressed with gzip, zstd or xz, or uncompressed, telling them apart by their first bytes, and caps it at 1 GiB decompressed. A path that is absolute, climbs out with `..` or nests below a package's directory, a `NAME` or `VERSION` that disagrees with the directory name, or a `FILENAME` holding a path makes the whole database an error. Each version's artifact is its `FILENAME` beside the database, with `SHA256SUM` as integrity (`sha256-...`), `CSIZE` as size and the metadata `arch` (`x86_64`, `any`, …), so `URLs().Download` is empty and `fetch.Resolver` reads the database. Versions keep their epoch and package release (`1:1.4-1`) and compare with the `alpm` scheme. `DEPENDS` are runtime dependencies and `OPTDEPENDS` optional ones, without their descriptions. A name another package provides, such as `libcurl.so=4-64`, is listed as that package, the first by name of those whose provided version meets the constraint; one nothing in the database satisfies is kept as written. Make, check, conflict, replace and provide relations, groups, the base package and the packager are in the version's metadata. `FetchMaintainers` reads `PACKAGER`, splitting `Name <email>`. Through a PURL, the `arch` namespace is kept as `Package.Namespace`.
 
@@ -216,6 +218,8 @@ The Debian URL is an archive root with the suites, components and architectures 
 `https://snapshot.debian.org?architectures=amd64` reads [snapshot.debian.org](https://snapshot.debian.org)'s API instead of an archive's indexes, so it finds versions that have left the archive; it takes architectures but no suites or components. It is Debian only, and nothing falls back to it when a version is missing from another archive. `FetchVersions` lists a binary package's versions without artifacts, since each version's files take another request; `FetchArtifacts` (or `FetchVersion`) lists them for one version, and `fetch.Resolver` does that for the version it picks. An artifact's URL is `https://snapshot.debian.org/file/<sha1>` and its integrity is that `sha1-` hash, which snapshot.debian.org names the file by, not a SHA256 checked against a signed index. Artifacts record `arch`, the `archive` the file was first seen in (`debian`, `debian-security`, …) and `first_seen`, but no `distro`. `FetchDependencies` and `FetchMaintainers` return errors wrapping `errors.ErrUnsupported`, since the API lists neither. A dated archive under it, such as `https://snapshot.debian.org/archive/debian/20240101T000000Z?suites=bookworm&architectures=amd64`, is an ordinary archive.
 
 The RPM URL is one repository, the directory that holds `repodata/`, such as `https://dl.fedoraproject.org/pub/fedora/linux/releases/43/Everything/x86_64/os`. The client doesn't pick a release, variant or architecture from a mirror root, and doesn't follow mirror lists or metalinks. It reads `repodata/repomd.xml`, follows its `primary` entry, checks that file against the checksum and size listed there, and decodes `.zst`, `.xz`, `.gz` or plain XML as a stream. Repository metadata doesn't name its distribution, so the `distro` to record on artifacts is given as a query parameter: `.../x86_64/os?distro=fedora-43`. Each artifact records `arch`, `epoch` and that `distro`, with the package's own checksum as integrity (`sha256-...`). The version number is `version-release`, as in the `rpm` PURL type, where the epoch is a qualifier; versions are ordered by epoch, version and release. Dependencies are the requirements that name packages, leaving out file paths, sonames and capabilities in parentheses such as `rpmlib(...)`; a constraint on a package is listed once per distinct constraint. A virtual capability such as `webserver` can't be told from a package name and is listed as one. In a PURL, `repository_url` is the whole URL, `distro` parameter included, so its `?` and `=` are percent-encoded.
+
+The OCI URL names one repository on a registry that implements the [OCI Distribution Specification](https://github.com/opencontainers/distribution-spec), with or without a scheme (`https` is assumed): `ghcr.io/acme/widget`, `https://registry.example.com:5000/team/app` or `docker.io/library/alpine`, which is read from `registry-1.docker.io`. There is no default registry. This is an `oci` PURL's `repository_url`. The PURL's name is the repository's last segment. `FetchVersions` lists the tags (following `Link` pagination), resolves each tag to a digest with a `HEAD` request, then fetches each distinct manifest once by digest. Docker Hub does not count a `HEAD` as a pull, so a listing costs one pull per distinct manifest rather than one per tag. A registry that sends no `Docker-Content-Digest` on `HEAD` gets a `GET` by tag instead. Manifest requests ask for OCI image manifests and indexes and Docker schema 2 manifests and manifest lists. A manifest served under another media type, or declaring a different one, is refused, as are bytes that don't match `Docker-Content-Digest` or the digest they were requested by; a registry that omits the header has the digest computed from the bytes. A version is a manifest digest (`sha256:...`), with `Integrity` in `sha256-<base64>` form. Tags are mutable aliases, so tags that resolve to one digest are one version listing every tag in its `tags` metadata. No tag is chosen as `LatestVersion`. A version's metadata keeps the media type, artifact type, annotations, subject, config and layer descriptors, plus an index's platform manifests, so Helm charts and other artifacts are read like images. `org.opencontainers.image.created` becomes `PublishedAt` and `licenses` the version's `Licenses`; the package takes the description, source, URL, licenses and authors annotations that all its versions agree on. `FetchVersion` takes a digest, or a tag for the version it points at now. `FetchDependencies` returns none, since descriptors link content rather than declare dependencies. `FetchMaintainers` returns the agreed authors annotation as one unstructured name. A `401` with a Bearer challenge is answered with a pull token from its realm; a Basic one is answered with credentials. Credentials for a private registry are set per host with `registries.WithOCICredentials("ghcr.io", username, token)`. They are sent only when the registry is HTTPS or a loopback address such as `http://localhost:5000`; a remote plain HTTP registry gets anonymous token requests only, since its challenge could be rewritten on the way. A challenge that comes from another host after a redirect is not answered. While credentials are attached, a redirect to another scheme, host or port is refused. They never appear in metadata. A token service outage or other HTTP failure wraps `registries.ErrTokenService`, so its `404` is never read as a missing tag. A token service `401` or `403`, or a response with no token, is an authorization failure instead and does not wrap `ErrTokenService`. A registry `HEAD` that names a digest gone by the time of the `GET` falls back to a `GET` by tag. Manifests over 4 MiB are refused, as are descriptors without a media type, digest or size. `FetchVersions` returns `registries.ErrTooLarge` for a repository with more than 1,000 distinct tags or more than 64 MiB of manifest documents. `FetchPackage` and `FetchMaintainers` use the same listing, so the limits apply to them too. `FetchVersion` looks up a known tag or digest without listing the repository.
 
 GitHub Actions are git repositories, so `FetchPackage` reads `/repos/{owner}/{repo}` and `FetchVersions` lists tags from the GitHub REST API. Unauthenticated requests are limited to 60 per hour. A subdirectory action such as `pkg:githubactions/github/codeql-action/init@v3` resolves to the `github/codeql-action` repository. `URLs().Download` returns the `/archive/{ref}.tar.gz` source tarball for any tag, branch or commit SHA. GitHub doesn't guarantee these tarballs are byte-stable, so versions carry no `Integrity`. Dependencies and maintainers return an error wrapping `errors.ErrUnsupported`. For GitHub Enterprise Server, pass the `/api/v3` API root as the base URL.
 
@@ -288,6 +292,50 @@ empty and `URLs().PURL` returns an empty string. `FetchDependencies` and
 `FetchMaintainers` return errors wrapping `errors.ErrUnsupported`. MCP server
 discovery uses a separate API and is not covered. Authentication can be provided
 through the shared client's HTTP transport.
+
+### Chef Supermarket
+
+Chef cookbooks are read from [Supermarket](https://supermarket.chef.io), or
+from a private Supermarket server given as the base URL. Package URL has no Chef
+type yet, so the ecosystem is named `chef` and `URLs().PURL` returns an empty
+string:
+
+```go
+reg, err := registries.New("chef", "", nil)
+// Handle err before using reg.
+versions, err := reg.FetchVersions(ctx, "nginx")
+```
+
+`FetchPackage` reads `/api/v1/cookbooks/{name}` for the description, source URL,
+latest version and owner. Its category, issues URL, timestamps, deprecation,
+replacement cookbook, adoption flag and download, follower and collaborator
+counts go in the package metadata. `FetchVersions` lists the version URLs that
+document returns, newest first, then reads each version document for its
+license, publication time, tarball size, download URL and supported platforms.
+Version strings are kept exactly as published. The client follows the version
+URLs the server lists instead of building routes from version numbers. Those
+URLs must stay on the registry's origin or the one that served the listing, as
+must any redirect from them. A listed version whose document returns 404, such as
+one published with a trailing newline, is returned with its number alone. Any
+other failure, such as a server error or a malformed document, fails the whole
+call. Every version of a deprecated cookbook is `deprecated`. `FetchVersion`
+reads the listed URL that names the version. A URL that names it another way,
+such as `1_0_0`, which Supermarket reads as `1.0.0`, is matched by the version
+its document publishes.
+
+`FetchDependencies` reads `/universe`, Supermarket's whole dependency graph,
+once per registry and keeps it, so walking a dependency tree costs one large
+request. Its body is limited by the client's `MaxStreamSize`: a larger one fails
+with `ErrResponseTooLarge` and a truncated one fails to decode, so a partial
+graph is never kept. Concurrent calls share one download and its error, unless
+the call downloading it gave up. A call waiting on it returns when its own
+context ends. A failed read is retried on the next call. A cookbook or version
+missing from the cached universe, such as one published after it was read, is
+looked up through its version document instead. Package and version
+metadata always come from the cookbook and version documents, never the
+universe. All dependencies are runtime ones. `FetchMaintainers` returns the
+cookbook's owner. Authentication for a private server can be provided through
+the shared client's HTTP transport, which also carries it through redirects.
 
 ## Types
 
@@ -643,6 +691,25 @@ cursor = next
 
 Both take `changes.WithClient` for a configured `*client.Client` and `changes.WithURL` for a registry other than the public one. Packagist names the metadata files that changed (`vendor/pkg`, `vendor/pkg~dev`); a deleted package is reported as both.
 
+## Repository Indexes (`repoindex/`)
+
+`repoindex` reads the top-level index of a Debian or RPM repository from bytes the caller already has. It fetches nothing, so a cache or mirror keeps its own compression preference and cache lifetime while using the same parsing as the `deb` and `rpm` registry clients.
+
+```go
+rel, err := repoindex.ParseDebianRelease(inRelease) // Release or InRelease; the signature is not checked
+for _, f := range rel.SHA256 {
+    fmt.Println(f.Path, f.SHA256, f.Size)
+}
+entry, ok := rel.File("main/binary-amd64/Packages.xz")
+
+md, err := repoindex.ParseRepomd(repomdXML)
+primary, ok := md.ByType("primary")
+listed, ok := md.ByHref("repodata/abcd-filelists.xml.zst")
+fmt.Println(listed.Type, listed.ChecksumType, listed.Checksum)
+```
+
+`RepomdData.Href` is returned as written: check that it stays inside the repository before fetching it.
+
 ## Private Registries
 
 PURLs with a `repository_url` qualifier automatically use that URL:
@@ -672,7 +739,7 @@ The library makes direct HTTP requests to registry APIs. It doesn't read package
 1. Include the `repository_url` qualifier in the PURL
 2. Pass the URL explicitly when creating a registry client
 
-Authentication for private registries isn't currently supported. Unauthenticated endpoints work, but registries requiring tokens or credentials will fail.
+Authentication for private registries isn't currently supported, except for OCI registries through `registries.WithOCICredentials`. Unauthenticated endpoints work, but other registries requiring tokens or credentials will fail.
 
 ## License
 
